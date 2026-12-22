@@ -591,17 +591,19 @@ const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 const load=()=>{try{return JSON.parse(localStorage.getItem(KEY))||{}}catch(e){return {}}};
 
 /* sound */
-const TTS='speechSynthesis' in window;
+const NT=window.AndroidTTS||null; // speech bridge of the Android app
+const TTS=!!NT||'speechSynthesis' in window;
 let voice=null,ac=null,CT=null;
 try{window.claude?.use?.('tts')?.then(x=>{CT=x||null;vnote();if(!$('parent').hidden)renderV();try{x&&x.onState(({state})=>$('again').classList.toggle('talk',state==='speaking'))}catch(e){}}).catch(()=>{})}catch(e){}
-function vnote(){const n=$('vnote');if(n)n.textContent=CT?'Sesli okuma Claude sesiyle yapılır. Ses gelmezse cihazın sesini açın ve sessiz modu kapatın.':!TTS?'Bu tarayıcı sesli okumayı desteklemiyor; oyun yazıyla oynanabilir.':voice?'Türkçe ses: '+voice.name:'Bu cihazda Türkçe ses bulunamadı; sesli okuma başka bir dilde duyulabilir.'}
+function vnote(){const n=$('vnote');if(n)n.textContent=NT?(voice?'Telefonun Türkçe sesi: '+(voice.label||voice.name)+'. Başka ses için listeden seçip dinleyin.':'Telefonda Türkçe ses bulunamadı. Telefon Ayarları > Metin okuma çıktısı bölümünden Türkçe ses paketini indirin.'):CT?'Sesli okuma Claude sesiyle yapılır. Ses gelmezse cihazın sesini açın ve sessiz modu kapatın.':!TTS?'Bu tarayıcı sesli okumayı desteklemiyor; oyun yazıyla oynanabilir.':voice?'Türkçe ses: '+voice.name:'Bu cihazda Türkçe ses bulunamadı; sesli okuma başka bir dilde duyulabilir.'}
 const MALE=/tolga|ahmet|cem|kerem|murat|mehmet|emre|\bmale\b|erkek/i,FEM=/yelda|emel|seda|filiz|zeynep|female|kad[ıi]n/i,NAT=/natural|neural|online|enhanced|premium|wavenet/i;
-function trV(){try{return speechSynthesis.getVoices().filter(x=>/^tr/i.test(x.lang))}catch(e){return []}}
-function pv(){const vs=trV(),sc=v=>(MALE.test(v.name)?4:0)+(NAT.test(v.name)?2:0)-(FEM.test(v.name)?1:0)+(v.localService?0:.5);voice=vs.find(v=>v.name===S.dv)||vs.sort((a,b)=>sc(b)-sc(a))[0]||null;vnote();const p=$('parent');if(p&&!p.hidden)renderV()}
-function renderV(){const vs=trV(),cb=$('cvBox'),db=$('dvBox'),sel=$('dv');cb.hidden=!CT;db.hidden=!!CT||!vs.length;if(db.hidden)return;sel.textContent='';vs.forEach(v=>{const o=new Option(v.name,v.name);o.selected=!!voice&&v.name===voice.name;sel.add(o)})}
+function trV(){if(NT){try{return JSON.parse(NT.voices())}catch(e){return []}}try{return speechSynthesis.getVoices().filter(x=>/^tr/i.test(x.lang))}catch(e){return []}}
+function pv(){const vs=trV(),sc=v=>(MALE.test(v.name)?4:0)+(NAT.test(v.name)?2:0)-(FEM.test(v.name)?1:0)+(v.localService?0:.5);voice=vs.find(v=>v.name===S.dv)||(NT?vs[0]:vs.sort((a,b)=>sc(b)-sc(a))[0])||null;vnote();const p=$('parent');if(p&&!p.hidden)renderV()}
+function renderV(){const vs=trV(),cb=$('cvBox'),db=$('dvBox'),sel=$('dv');cb.hidden=!CT;db.hidden=!!CT||!vs.length;if(db.hidden)return;sel.textContent='';vs.forEach(v=>{const o=new Option(v.label||v.name,v.name);o.selected=!!voice&&v.name===voice.name;sel.add(o)})}
 function trySay(){const o=S.snd;S.snd='on';say(`Merhaba ${S.name}! Ben Bubu. Haydi, birlikte harfleri ve sayıları öğrenelim.`);S.snd=o}
+if(NT)window.ntReady=pv;
 if(TTS){pv();try{speechSynthesis.addEventListener('voiceschanged',pv)}catch(e){}}
-function say(t,q){if(S.snd!=='on'||!t)return;const rt=+S.rt||1;if(CT){const o={language:'tr',rate:rt,voice:S.cv};try{Promise.resolve(q?CT.add([{text:t,...o}]):CT.speak(t,o)).catch(e=>{if(e&&e.code==='not_granted'){CT=null;vnote();say(t,q)}})}catch(e){}return}if(!TTS)return;try{if(!q)speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='tr-TR';if(voice)u.voice=voice;u.rate=rt*.95;u.pitch=1;speechSynthesis.speak(u)}catch(e){}}
+function say(t,q){if(S.snd!=='on'||!t)return;const rt=+S.rt||1;if(NT){try{NT.speak(t,rt*.95,voice?voice.name:'',!!q)}catch(e){}return}if(CT){const o={language:'tr',rate:rt,voice:S.cv};try{Promise.resolve(q?CT.add([{text:t,...o}]):CT.speak(t,o)).catch(e=>{if(e&&e.code==='not_granted'){CT=null;vnote();say(t,q)}})}catch(e){}return}if(!TTS)return;try{if(!q)speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='tr-TR';if(voice)u.voice=voice;u.rate=rt*.95;u.pitch=1;speechSynthesis.speak(u)}catch(e){}}
 function actx(){try{if(!ac&&navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}ac=ac||new(window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume();return ac}
 function vroom(){if(S.snd!=='on')return;try{actx();const t=ac.currentTime,o=ac.createOscillator(),g=ac.createGain();o.type='sawtooth';o.frequency.setValueAtTime(85,t);o.frequency.exponentialRampToValueAtTime(260,t+.45);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.08,t+.05);g.gain.exponentialRampToValueAtTime(.0001,t+.55);o.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+.6)}catch(e){}}
 function tone(fs,d=.11,type='sine',vol=.16){if(S.snd!=='on')return;try{actx();const t=ac.currentTime;fs.forEach((f,i)=>{const o=ac.createOscillator(),g=ac.createGain(),s=t+i*d;o.type=type;o.frequency.value=f;g.gain.setValueAtTime(.0001,s);g.gain.exponentialRampToValueAtTime(vol,s+.02);g.gain.exponentialRampToValueAtTime(.0001,s+d+.05);o.connect(g);g.connect(ac.destination);o.start(s);o.stop(s+d+.08)})}catch(e){}}
@@ -827,7 +829,7 @@ function kartR(c,x,y,w,me,tilt,tr,boost){const k=w/100,B=me?'#e63946':'#2f6fe4',
   c.strokeStyle='#4a5272';c.lineWidth=3;c.beginPath();for(let j=0;j<4;j++){const yy=-34+((tr+j*9)%36+36)%36;if(yy>-3)continue;c.moveTo(-52,yy);c.lineTo(-33,yy);c.moveTo(33,yy);c.lineTo(52,yy)}c.stroke();
   c.fillStyle=D;rr(c,-40,-26,80,14,6);
   if(me){c.fillStyle=B;dot(c,0,-76,28);c.strokeStyle='#fff';c.lineWidth=5;c.beginPath();c.arc(0,-76,24,Math.PI*1.12,Math.PI*1.88);c.stroke();c.fillStyle='#f2d2b6';dot(c,0,-75,21);
-    if(FACE.complete&&FACE.naturalWidth){c.save();c.beginPath();c.arc(0,-75,21,0,7);c.clip();c.drawImage(FACE,-21,-96,42,42);c.restore()}}
+    if(FACE.complete&&FACE.naturalWidth){c.save();c.beginPath();c.arc(0,-75,21,0,7);c.clip();c.drawImage(FACE,-21,-96,42,42);c.restore()}else{c.fillStyle='#5a3412';c.beginPath();c.arc(0,-79,21,Math.PI*1.05,Math.PI*1.95);c.fill();c.fillStyle='#1d234a';dot(c,-7,-76,3);dot(c,7,-76,3);c.strokeStyle='#1d234a';c.lineWidth=2.5;c.beginPath();c.arc(0,-70,7,.2,Math.PI-.2);c.stroke()}}
   else{c.fillStyle='#9a5124';c.beginPath();c.moveTo(-20,-92);c.lineTo(-27,-108);c.lineTo(-8,-98);c.moveTo(20,-92);c.lineTo(27,-108);c.lineTo(8,-98);c.fill();c.fillStyle=B;dot(c,0,-76,28);c.fillStyle='#c8743a';dot(c,0,-75,22);c.fillStyle='#f6dcae';c.beginPath();c.ellipse(0,-66,13,10,0,0,7);c.fill();c.fillStyle='#fff';dot(c,-9,-80,8);dot(c,9,-80,8);c.fillStyle='#1d2340';dot(c,-8,-79,4);dot(c,10,-79,4);c.fillStyle='#ff9f1c';c.beginPath();c.moveTo(-5,-72);c.lineTo(5,-72);c.lineTo(0,-64);c.fill()}
   c.fillStyle=D;c.beginPath();c.moveTo(-40,-46);c.lineTo(-33,-46);c.lineTo(-37,-62);c.lineTo(-45,-62);c.fill();c.beginPath();c.moveTo(40,-46);c.lineTo(33,-46);c.lineTo(37,-62);c.lineTo(45,-62);c.fill();
   c.fillStyle=B;c.beginPath();c.moveTo(-37,-14);c.lineTo(37,-14);c.lineTo(32,-46);c.quadraticCurveTo(31,-51,26,-51);c.lineTo(-26,-51);c.quadraticCurveTo(-31,-51,-32,-46);c.closePath();c.fill();
@@ -981,7 +983,7 @@ function rDraw(){const cv=G.cv,c=G.cx;if(!cv||!cv.isConnected)return;
 const M={yaris:['Araba Yarışı',qYaris,tapYaris],harf:['Tavşan Avı',qHarf,tapHarf],sayi:['Uzay Avcısı',qSayi,tapSayi],say:['Denizaltı',qSay,tapSay],ilk:['Robot Fabrikası',qIlk,tapIlk],sira:['Hazine Adası',qSira,tapSira],kesfet:['Keşif Laboratuvarı',qKes,tapKes]};
 function next(){G.lock=false;M[G.mode][1]()}
 function play(m,tab){G={mode:m,done:0,lock:false,tab:tab||'L'};thBg(m);scr('game');$('gTitle').textContent=M[m][0];dots();next()}
-function home(){G={mode:null,done:0};thBg();engStop();try{CT&&CT.stop()}catch(e){}if(TTS)try{speechSynthesis.cancel()}catch(e){}stage.innerHTML='';scr('home');stars()}
+function home(){G={mode:null,done:0};thBg();engStop();try{CT&&CT.stop()}catch(e){}try{NT?NT.stop():TTS&&speechSynthesis.cancel()}catch(e){}stage.innerHTML='';scr('home');stars()}
 
 /* parent settings */
 function renderP(){const L=$('letters');if(!L.children.length)L.innerHTML=AB.map(l=>`<button type="button" class="chip" data-l="${l}">${l}</button>`).join('');L.querySelectorAll('.chip').forEach(c=>{const on=S.letters.includes(c.dataset.l);c.classList.toggle('on',on);c.setAttribute('aria-pressed',on)});document.querySelectorAll('.seg').forEach(sg=>sg.querySelectorAll('button').forEach(x=>{const on=String(S[sg.dataset.k])===x.dataset.v;x.classList.toggle('on',on);x.setAttribute('aria-pressed',on)}));$('lcount').textContent=S.letters.length?S.letters.length+' harf seçili. Oyunlar bu harflerle oynanır.':'Hiç harf seçilmedi: tüm harfler kullanılır.'}
